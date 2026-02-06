@@ -1,13 +1,16 @@
 import React from 'react';
-import { Folder, PieChart } from 'lucide-react';
+import { Folder, PieChart, Crown } from 'lucide-react';
 
 interface StatsPanelProps {
   totalFolders: number;
   totalSize: number;
+  visibleFolders: number;
+  visibleSize: number;
+  largestFolder: { name: string; size: number } | null;
   searchQuery: string;
 }
 
-export function StatsPanel({ totalFolders, totalSize, searchQuery }: StatsPanelProps) {
+export function StatsPanel({ totalFolders, totalSize, visibleFolders, visibleSize, largestFolder, searchQuery }: StatsPanelProps) {
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
@@ -20,14 +23,32 @@ export function StatsPanel({ totalFolders, totalSize, searchQuery }: StatsPanelP
     <div className="stats-panel">
       <div className="stat-item">
         <Folder size={20} />
-        <span className="stat-value">{totalFolders.toLocaleString()}</span>
-        <span className="stat-label">Folders</span>
+        <div className="stat-details">
+          <span className="stat-value">{visibleFolders.toLocaleString()}</span>
+          <span className="stat-label">Shown</span>
+          <span className="stat-sub">of {totalFolders.toLocaleString()}</span>
+        </div>
       </div>
       
       <div className="stat-item">
         <PieChart size={20} />
-        <span className="stat-value">{formatBytes(totalSize)}</span>
-        <span className="stat-label">Total Size</span>
+        <div className="stat-details">
+          <span className="stat-value">{formatBytes(visibleSize)}</span>
+          <span className="stat-label">Shown Size</span>
+          <span className="stat-sub">of {formatBytes(totalSize)}</span>
+        </div>
+      </div>
+
+      <div className="stat-item">
+        <Crown size={20} />
+        <div className="stat-details">
+          <span className="stat-value">
+            {largestFolder ? formatBytes(largestFolder.size) : '—'}
+          </span>
+          <span className="stat-label">
+            {largestFolder ? largestFolder.name : 'Largest'}
+          </span>
+        </div>
       </div>
       
       {searchQuery && (

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import * as d3 from 'd3';
+import { TreemapChart } from '../visualizations/TreemapChart';
+import { SunburstChart } from '../visualizations/SunburstChart';
 
 interface FolderData {
   path: string;
@@ -9,7 +10,9 @@ interface FolderData {
   folderCount: number;
   children: FolderData[];
   lastModified: Date;
+  createdAt: Date;
   fileTypes: Record<string, number>;
+  extensions: Record<string, number>;
 }
 
 interface VisualizationPanelProps {
@@ -18,30 +21,52 @@ interface VisualizationPanelProps {
 }
 
 export function VisualizationPanel({ folders, formatBytes }: VisualizationPanelProps) {
-  const data = useMemo(() => {
-    // Transform folder data for treemap
-    const transformData = (folders: FolderData[]) => {
-      return {
-        name: 'root',
-        children: folders.map(f => ({
-          name: f.name,
-          value: f.size,
-          path: f.path,
-          fileCount: f.fileCount,
-          folderCount: f.folderCount,
-          fileTypes: f.fileTypes,
-        }))
-      };
-    };
-    
-    return transformData(folders);
-  }, [folders]);
-
   const totalSize = useMemo(() => {
     return folders.reduce((sum, f) => sum + f.size, 0);
   }, [folders]);
 
-  const colorScale = d3.scaleOrdinal(d3.schemeCategory10);
+  const typeColors = [
+    '#4f46e5',
+    '#10b981',
+    '#f59e0b',
+    '#ef4444',
+    '#22c55e',
+    '#0ea5e9',
+    '#a855f7',
+    '#f97316',
+    '#14b8a6',
+    '#eab308',
+  ];
+
+  const hierarchyData = useMemo(() => {
+    const buildNode = (folder: FolderData) => ({
+      name: folder.name,
+      path: folder.path,
+      size: folder.size,
+      children: folder.children && folder.children.length > 0
+        ? folder.children.map(buildNode)
+        : undefined,
+    });
+
+    const root = {
+      name: 'Root',
+      path: 'root',
+      size: totalSize,
+      children: folders.map(buildNode),
+    };
+
+    const pruneDepth = (node: any, depth: number, maxDepth: number): any => {
+      if (!node.children || depth >= maxDepth) {
+        return { ...node, children: undefined };
+      }
+      return {
+        ...node,
+        children: node.children.map((child: any) => pruneDepth(child, depth + 1, maxDepth)),
+      };
+    };
+
+    return pruneDepth(root, 0, 4);
+  }, [folders, totalSize]);
 
   return (
     <div className="visualization-panel">
@@ -59,33 +84,16 @@ export function VisualizationPanel({ folders, formatBytes }: VisualizationPanelP
           </div>
         ) : (
           <div className="treemap-container">
-            {/* Simple bar chart visualization */}
-            <div className="bar-chart">
-              {folders.slice(0, 15).map((folder, index) => {
-                const percentage = (folder.size / totalSize) * 100;
-                return (
-                  <div 
-                    key={folder.path} 
-                    className="bar-item"
-                    style={{ '--bar-color': colorScale(index.toString()) } as React.CSSProperties}
-                  >
-                    <div className="bar-label">
-                      <span className="bar-name">{folder.name}</span>
-                      <span className="bar-size">{formatBytes(folder.size)}</span>
-                    </div>
-                    <div className="bar-track">
-                      <div 
-                        className="bar-fill"
-                        style={{ width: `${percentage}%` }}
-                      />
-                    </div>
-                    <span className="bar-percentage">{percentage.toFixed(1)}%</span>
-                  </div>
-                );
-              })}
+            <div className="viz-section">
+              <h4>Treemap</h4>
+              <TreemapChart data={hierarchyData} formatBytes={formatBytes} />
             </div>
-            
-            {/* File type breakdown */}
+
+            <div className="viz-section">
+              <h4>Sunburst</h4>
+              <SunburstChart data={hierarchyData} formatBytes={formatBytes} />
+            </div>
+
             <div className="file-type-breakdown">
               <h4>File Types Distribution</h4>
               <div className="type-list">
@@ -99,11 +107,11 @@ export function VisualizationPanel({ folders, formatBytes }: VisualizationPanelP
                 )
                   .sort((a, b) => b[1] - a[1])
                   .slice(0, 10)
-                  .map(([type, count]) => (
+                  .map(([type, count], index) => (
                     <div key={type} className="type-item">
-                      <span 
+                      <span
                         className="type-color"
-                        style={{ backgroundColor: colorScale(type) }}
+                        style={{ backgroundColor: typeColors[index % typeColors.length] }}
                       />
                       <span className="type-name">{type}</span>
                       <span className="type-count">{count.toLocaleString()}</span>

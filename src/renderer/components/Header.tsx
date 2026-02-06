@@ -1,13 +1,15 @@
 import React from 'react';
-import { Settings, BarChart2, Menu } from 'lucide-react';
+import { Settings, BarChart2, Download } from 'lucide-react';
 
 interface HeaderProps {
   onSettingsClick: () => void;
   onVisualizationClick: () => void;
   showVisualization: boolean;
+  onExportClick: () => void;
+  exportDisabled: boolean;
 }
 
-export function Header({ onSettingsClick, onVisualizationClick, showVisualization }: HeaderProps) {
+export function Header({ onSettingsClick, onVisualizationClick, showVisualization, onExportClick, exportDisabled }: HeaderProps) {
   return (
     <header className="header">
       <div className="header-left">
@@ -25,6 +27,15 @@ export function Header({ onSettingsClick, onVisualizationClick, showVisualizatio
         >
           <BarChart2 size={20} />
           <span>Visualization</span>
+        </button>
+        <button
+          className="header-btn"
+          onClick={onExportClick}
+          title="Export report"
+          disabled={exportDisabled}
+        >
+          <Download size={20} />
+          <span>Export CSV</span>
         </button>
       </div>
       

@@ -4,12 +4,15 @@ import { contextBridge, ipcRenderer } from 'electron';
 const api = {
   // Drive operations
   getDrives: () => ipcRenderer.invoke('get-drives'),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  saveSettings: (settings: any) => ipcRenderer.invoke('save-settings', settings),
   
   // Scan operations
   startScan: (drivePath: string) => ipcRenderer.invoke('start-scan', drivePath),
   cancelScan: () => ipcRenderer.invoke('cancel-scan'),
   getScanProgress: () => ipcRenderer.invoke('get-scan-progress'),
   getFolderData: () => ipcRenderer.invoke('get-folder-data'),
+  exportReport: () => ipcRenderer.invoke('export-report'),
   
   // Delete operations
   deleteFolder: (path: string, useRecycleBin: boolean) => 

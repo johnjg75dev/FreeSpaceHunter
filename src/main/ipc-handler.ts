@@ -1,8 +1,12 @@
 import { dialog } from 'electron';
+import { promises as fs } from 'fs';
 import { ScannerService } from './scanner-service';
 import { SafetyChecks } from './utils/safety-checks';
+import { SettingsService } from './settings-service';
 
 const scannerService = new ScannerService();
+const settingsService = new SettingsService();
+settingsService.load().catch((error) => console.error('Failed to load settings:', error));
 
 export const IPC_HANDLERS = [
   {
@@ -16,13 +20,46 @@ export const IPC_HANDLERS = [
     },
   },
   {
+    channel: 'get-settings',
+    handler: async () => {
+      return settingsService.getSettings();
+    },
+  },
+  {
+    channel: 'save-settings',
+    handler: async (_event, settings) => {
+      return settingsService.updateSettings(settings);
+    },
+  },
+  {
     channel: 'start-scan',
-    handler: async (_event, drivePath: string) => {
+    handler: async (event, drivePath: string) => {
       try {
-        // Start scanning and send progress updates via callback
-        await scannerService.startScan(drivePath, (progress, foldersFound, currentPath) => {
-          // This callback will be called from the main process
+        const settings = settingsService.getSettings();
+        let lastFolderUpdate = 0;
+
+        scannerService.startScan(
+          drivePath,
+          (progress, foldersFound, currentPath) => {
+            event.sender.send('scan-progress', progress, foldersFound, currentPath);
+
+            const now = Date.now();
+            if (now - lastFolderUpdate > 500) {
+              lastFolderUpdate = now;
+              event.sender.send('folder-update', scannerService.getFolderData());
+            }
+          },
+          { excludeDirectories: settings.excludeDirectories }
+        ).then(() => {
+          event.sender.send('folder-update', scannerService.getFolderData());
+          event.sender.send('scan-completed');
+        }).catch((error) => {
+          if ((error as Error).name !== 'AbortError') {
+            console.error('Scan failed:', error);
+          }
+          event.sender.send('scan-completed');
         });
+
         return { success: true };
       } catch (error) {
         return { error: (error as Error).message };
@@ -81,6 +118,66 @@ export const IPC_HANDLERS = [
       try {
         await require('child_process').exec(`explorer "${path}"`);
         return { success: true };
+      } catch (error) {
+        return { error: (error as Error).message };
+      }
+    },
+  },
+  {
+    channel: 'export-report',
+    handler: async () => {
+      try {
+        const result = await dialog.showSaveDialog({
+          title: 'Export Scan Report',
+          defaultPath: 'FreeSpaceHunter-Report.csv',
+          filters: [{ name: 'CSV', extensions: ['csv'] }],
+        });
+
+        if (result.canceled || !result.filePath) {
+          return { canceled: true };
+        }
+
+        const settings = settingsService.getSettings();
+        const root = scannerService.getRootData();
+        if (!root) {
+          return { error: 'No scan data available to export.' };
+        }
+
+        const maxDepth = settings.exportMaxDepth || 0;
+        const maxChildren = settings.exportMaxChildrenPerLevel || 0;
+        const lines = ['Depth,Path,Name,SizeBytes,FileCount,FolderCount'];
+
+        const sortChildren = (children: typeof root.children) => {
+          return [...children].sort((a, b) => b.size - a.size);
+        };
+
+        const walk = (node: typeof root, depth: number) => {
+          if (maxDepth > 0 && depth > maxDepth) {
+            return;
+          }
+
+          const row = [
+            depth,
+            `"${node.path.replace(/"/g, '""')}"`,
+            `"${node.name.replace(/"/g, '""')}"`,
+            node.size,
+            node.fileCount,
+            node.folderCount,
+          ].join(',');
+          lines.push(row);
+
+          if (!node.children || node.children.length === 0) return;
+          const sortedChildren = sortChildren(node.children);
+          const limited = maxChildren > 0 ? sortedChildren.slice(0, maxChildren) : sortedChildren;
+          for (const child of limited) {
+            walk(child as typeof root, depth + 1);
+          }
+        };
+
+        walk(root, 0);
+
+        await fs.writeFile(result.filePath, lines.join('\n'), 'utf-8');
+        return { success: true, filePath: result.filePath };
       } catch (error) {
         return { error: (error as Error).message };
       }

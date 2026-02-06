@@ -43,9 +43,15 @@ export function useScanProgress() {
     };
 
     (window as any).electronAPI?.onScanProgress?.(handleProgress);
+    (window as any).electronAPI?.onScanCompleted?.(() => {
+      setProgress(100);
+      setStartTime(null);
+      setElapsedTime(0);
+    });
 
     return () => {
       (window as any).electronAPI?.removeAllListeners?.('scan-progress');
+      (window as any).electronAPI?.removeAllListeners?.('scan-completed');
     };
   }, [isAvailable]);
 
@@ -67,6 +73,7 @@ export function useScanProgress() {
     setProgress(0);
     setFoldersFound(0);
     setCurrentPath(drivePath);
+    setElapsedTime(0);
     
     if (isAvailable) {
       await (window as any).electronAPI?.startScan?.(drivePath);
@@ -87,6 +94,8 @@ export function useScanProgress() {
     }
     setProgress(0);
     setFoldersFound(0);
+    setStartTime(null);
+    setElapsedTime(0);
   }, [isAvailable]);
 
   return {

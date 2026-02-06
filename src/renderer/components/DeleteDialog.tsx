@@ -7,6 +7,10 @@ interface FolderData {
   size: number;
   fileCount: number;
   folderCount: number;
+  createdAt?: Date;
+  lastModified?: Date;
+  fileTypes?: Record<string, number>;
+  extensions?: Record<string, number>;
 }
 
 interface DeleteDialogProps {
